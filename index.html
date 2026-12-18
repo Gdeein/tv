@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <body style="margin:0;background:black;overflow:hidden">
-<div id="p" style="width:100vw;height:100vh"></div>
+<div id="holder" style="width:100vw;height:100vh"></div>
 <div id="dbg" style="position:fixed;left:0;bottom:0;right:0;font:13px monospace;color:#0f0;background:rgba(0,0,0,.75);padding:4px;white-space:pre-wrap;z-index:9;pointer-events:none"></div>
 <script>
   // Set DEBUG to false when we're done testing to hide the green text.
@@ -9,45 +9,66 @@
   var RECOVER = true;
   var STALL_SECONDS = 8;
   var FAIL_WAIT_SECONDS = 3;
-  var MAX_RELOADS = 20;
+  var MAX_RELOADS = 30;
+  var VERSION = "page v3";
 
-  var qs = new URLSearchParams(location.search);
-  var v = qs.get("v") || "";
-  var startAt = parseInt(qs.get("t") || "0", 10) || 0;
-  var reloads = parseInt(qs.get("r") || "0", 10) || 0;
+  var v = new URLSearchParams(location.search).get("v") || "";
 
-  var player, lastTime = -1, lastMove = Date.now(), lastError = "none";
-  var hasPlayed = false, failedSince = 0;
+  var player = null, apiReady = false, creating = false;
+  var lastTime = -1, lastMove = Date.now(), lastError = "none";
+  var hasPlayed = false, failedSince = 0, reloads = 0, resumeAt = 0;
   var dbg = document.getElementById("dbg");
   if (!DEBUG) dbg.style.display = "none";
 
   function show(state, time, why) {
     dbg.textContent =
+      VERSION + "\n" +
       "UA: " + navigator.userAgent + "\n" +
       "state: " + state + "   time: " + time + "   error: " + lastError +
-      "   reloads: " + reloads + "   " + why;
+      "   recreated: " + reloads + "   " + why;
   }
 
   var tag = document.createElement("script");
   tag.src = "https://www.youtube.com/iframe_api";
   document.head.appendChild(tag);
 
-  function onYouTubeIframeAPIReady() {
-    player = new YT.Player("p", {
+  function makePlayer(startAt) {
+    creating = true;
+    lastError = "none";
+    hasPlayed = false;
+    failedSince = 0;
+    lastTime = -1;
+    lastMove = Date.now();
+
+    var holder = document.getElementById("holder");
+    holder.innerHTML = "";
+    var inner = document.createElement("div");
+    inner.id = "p" + Date.now();
+    holder.appendChild(inner);
+
+    player = new YT.Player(inner.id, {
       width: "100%",
       height: "100%",
       videoId: v,
       playerVars: { autoplay: 1, mute: 1, rel: 0, playsinline: 1, start: startAt },
       events: {
+        onReady: function () { creating = false; },
         onError: function (e) { lastError = String(e.data); }
       }
     });
-    setInterval(tick, 1000);
   }
-  window.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
+
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    makePlayer(0);
+    setInterval(tick, 1000);
+  };
 
   function tick() {
-    if (!player || !player.getPlayerState) return;
+    if (!apiReady || creating || !player || !player.getPlayerState) {
+      show("loading", "0", "waiting for player");
+      return;
+    }
 
     var state = player.getPlayerState();
     var time = player.getCurrentTime ? player.getCurrentTime() : 0;
@@ -59,10 +80,6 @@
       lastMove = Date.now();
     }
 
-    // Three kinds of failure:
-    //  1) YouTube reported an error
-    //  2) the player fell back to "unstarted" (-1) after it had been playing
-    //  3) it says playing/buffering but the time stopped moving
     var why = "ok";
     var failed = false;
     if (lastError !== "none") { failed = true; why = "FAILED: error " + lastError; }
@@ -75,9 +92,11 @@
     show(state, time.toFixed(1), why);
 
     if (RECOVER && failed && reloads < MAX_RELOADS && (Date.now() - failedSince) > FAIL_WAIT_SECONDS * 1000) {
-      var resume = Math.max(0, Math.floor(time) - 1);
-      location.href = location.pathname + "?v=" + encodeURIComponent(v) +
-        "&t=" + resume + "&r=" + (reloads + 1);
+      resumeAt = Math.max(0, Math.floor(time) - 1);
+      reloads++;
+      try { player.destroy(); } catch (e) {}
+      player = null;
+      makePlayer(resumeAt);
     }
   }
 </script>
