@@ -8,7 +8,8 @@
   var DEBUG = true;
   var RECOVER = true;
   var STALL_SECONDS = 8;
-  var MAX_RELOADS = 30;
+  var FAIL_WAIT_SECONDS = 3;
+  var MAX_RELOADS = 20;
 
   var qs = new URLSearchParams(location.search);
   var v = qs.get("v") || "";
@@ -16,14 +17,15 @@
   var reloads = parseInt(qs.get("r") || "0", 10) || 0;
 
   var player, lastTime = -1, lastMove = Date.now(), lastError = "none";
+  var hasPlayed = false, failedSince = 0;
   var dbg = document.getElementById("dbg");
   if (!DEBUG) dbg.style.display = "none";
 
-  function show(state, time) {
+  function show(state, time, why) {
     dbg.textContent =
       "UA: " + navigator.userAgent + "\n" +
       "state: " + state + "   time: " + time + "   error: " + lastError +
-      "   reloads: " + reloads;
+      "   reloads: " + reloads + "   " + why;
   }
 
   var tag = document.createElement("script");
@@ -49,18 +51,33 @@
 
     var state = player.getPlayerState();
     var time = player.getCurrentTime ? player.getCurrentTime() : 0;
-    show(state, time.toFixed(1));
 
-    // 1 = playing, 3 = buffering
+    if (state === 1) hasPlayed = true;
+
     if (Math.abs(time - lastTime) > 0.5) {
       lastTime = time;
       lastMove = Date.now();
     }
 
-    var stalled = (state === 1 || state === 3) && (Date.now() - lastMove) > STALL_SECONDS * 1000;
-    if (RECOVER && stalled && reloads < MAX_RELOADS) {
+    // Three kinds of failure:
+    //  1) YouTube reported an error
+    //  2) the player fell back to "unstarted" (-1) after it had been playing
+    //  3) it says playing/buffering but the time stopped moving
+    var why = "ok";
+    var failed = false;
+    if (lastError !== "none") { failed = true; why = "FAILED: error " + lastError; }
+    else if (hasPlayed && state === -1) { failed = true; why = "FAILED: player stopped"; }
+    else if ((state === 1 || state === 3) && (Date.now() - lastMove) > STALL_SECONDS * 1000) { failed = true; why = "FAILED: stalled"; }
+
+    if (!failed) failedSince = 0;
+    else if (failedSince === 0) failedSince = Date.now();
+
+    show(state, time.toFixed(1), why);
+
+    if (RECOVER && failed && reloads < MAX_RELOADS && (Date.now() - failedSince) > FAIL_WAIT_SECONDS * 1000) {
+      var resume = Math.max(0, Math.floor(time) - 1);
       location.href = location.pathname + "?v=" + encodeURIComponent(v) +
-        "&t=" + Math.floor(time) + "&r=" + (reloads + 1);
+        "&t=" + resume + "&r=" + (reloads + 1);
     }
   }
 </script>
