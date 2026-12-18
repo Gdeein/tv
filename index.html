@@ -1,13 +1,68 @@
 <!DOCTYPE html>
 <html>
 <body style="margin:0;background:black;overflow:hidden">
-<iframe id="p" style="width:100vw;height:100vh;border:0"
-        allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+<div id="p" style="width:100vw;height:100vh"></div>
+<div id="dbg" style="position:fixed;left:0;bottom:0;right:0;font:13px monospace;color:#0f0;background:rgba(0,0,0,.75);padding:4px;white-space:pre-wrap;z-index:9;pointer-events:none"></div>
 <script>
-  var v = new URLSearchParams(location.search).get("v") || "";
-  document.getElementById("p").src =
-    "https://www.youtube.com/embed/" + encodeURIComponent(v) +
-    "?autoplay=1&mute=1&rel=0";
+  // Set DEBUG to false when we're done testing to hide the green text.
+  var DEBUG = true;
+  var RECOVER = true;
+  var STALL_SECONDS = 8;
+  var MAX_RELOADS = 30;
+
+  var qs = new URLSearchParams(location.search);
+  var v = qs.get("v") || "";
+  var startAt = parseInt(qs.get("t") || "0", 10) || 0;
+  var reloads = parseInt(qs.get("r") || "0", 10) || 0;
+
+  var player, lastTime = -1, lastMove = Date.now(), lastError = "none";
+  var dbg = document.getElementById("dbg");
+  if (!DEBUG) dbg.style.display = "none";
+
+  function show(state, time) {
+    dbg.textContent =
+      "UA: " + navigator.userAgent + "\n" +
+      "state: " + state + "   time: " + time + "   error: " + lastError +
+      "   reloads: " + reloads;
+  }
+
+  var tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(tag);
+
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player("p", {
+      width: "100%",
+      height: "100%",
+      videoId: v,
+      playerVars: { autoplay: 1, mute: 1, rel: 0, playsinline: 1, start: startAt },
+      events: {
+        onError: function (e) { lastError = String(e.data); }
+      }
+    });
+    setInterval(tick, 1000);
+  }
+  window.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
+
+  function tick() {
+    if (!player || !player.getPlayerState) return;
+
+    var state = player.getPlayerState();
+    var time = player.getCurrentTime ? player.getCurrentTime() : 0;
+    show(state, time.toFixed(1));
+
+    // 1 = playing, 3 = buffering
+    if (Math.abs(time - lastTime) > 0.5) {
+      lastTime = time;
+      lastMove = Date.now();
+    }
+
+    var stalled = (state === 1 || state === 3) && (Date.now() - lastMove) > STALL_SECONDS * 1000;
+    if (RECOVER && stalled && reloads < MAX_RELOADS) {
+      location.href = location.pathname + "?v=" + encodeURIComponent(v) +
+        "&t=" + Math.floor(time) + "&r=" + (reloads + 1);
+    }
+  }
 </script>
 </body>
 </html>
