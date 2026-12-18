@@ -4,23 +4,27 @@
 <div id="msg" style="position:fixed;left:10px;top:10px;font:20px sans-serif;color:#f66;z-index:9"></div>
 <div id="dbg" style="position:fixed;left:0;bottom:0;right:0;font:12px monospace;color:#0f0;background:rgba(0,0,0,.6);padding:3px;z-index:9;pointer-events:none"></div>
 <script>
-  // Set DEBUG to false to hide the green text.
-  var DEBUG = true;
-  var VERSION = "page v6";
-
-  // Each line is: name: "embed address",
-  // In the TV menu you type p_ followed by the name, for example p_rumble or p_odysee3.
-  // Names can only use letters, numbers, - and _ (keep p_name under 20 characters).
-  var PRESETS = {
-    rumble: "https://rumble.com/embed/v7h6lq2/?pub=4&autoplay=2",
-    odysee: "https://odysee.com/%24/embed/%408biteric%3A6%2FXbox-Just-Proved-Why-Gamers-Can%27t-Trust-Digital-Gaming!%3Af?autoplay=true",
-    peertube: ""
-  };
+  var VERSION = "page v7";
 
   var qs = new URLSearchParams(location.search);
+  // The green debug text is hidden. Add &debug=1 to the address to show it.
+  var DEBUG = qs.get("debug") === "1";
+
+  // Each line is: name: "embed address",
+  // In the TV menu you type p_ followed by the name, for example p_rumble
+  var PRESETS = {
+    rumble: "https://rumble.com/embed/v7h6lq2/?pub=4&autoplay=2",
+    odysee: "https://odysee.com/%24/embed/%408biteric%3A6%2FXbox-Just-Proved-Why-Gamers-Can%27t-Trust-Digital-Gaming!%3Af?autoplay=true"
+  };
+
   var v = qs.get("v") || "";
   var f = qs.get("f") || "";
+  var u = qs.get("u") || "";
   var t = parseFloat(qs.get("t") || "0") || 0;
+
+  function say(text) {
+    document.getElementById("msg").textContent = text;
+  }
 
   function frame(src) {
     var fr = document.createElement("iframe");
@@ -31,7 +35,49 @@
     document.body.appendChild(fr);
   }
 
-  if (f) {
+  function playLink(link) {
+    var url;
+    try { url = new URL(link); } catch (e) { say("That is not a valid link"); return; }
+    var host = url.hostname.toLowerCase().replace(/^www\./, "");
+
+    if (host === "odysee.com") {
+      var path = decodeURIComponent(url.pathname.substring(1));
+      if (path.indexOf("$/embed/") === 0) path = path.substring(8);
+      if (!path) { say("Odysee link has no video in it"); return; }
+      frame("https://odysee.com/%24/embed/" +
+            encodeURIComponent(path).replace(/'/g, "%27") + "?autoplay=true");
+      return;
+    }
+
+    if (host === "rumble.com") {
+      if (url.pathname.indexOf("/embed/") === 0) {
+        frame("https://rumble.com" + url.pathname + "?pub=4&autoplay=2");
+        return;
+      }
+      say("Looking up Rumble video...");
+      fetch("https://rumble.com/api/Media/oembed.json?url=" + encodeURIComponent(link))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var m = /src=["']([^"']+)["']/.exec(j.html || "");
+          if (!m) throw new Error("no embed in answer");
+          var src = m[1];
+          src += (src.indexOf("?") < 0 ? "?" : "&") + "autoplay=2";
+          say("");
+          frame(src);
+        })
+        .catch(function () {
+          say("Rumble lookup failed. On Rumble use Share > Embed and paste the " +
+              "rumble.com/embed/... address instead.");
+        });
+      return;
+    }
+
+    say("Only odysee.com and rumble.com links work here");
+  }
+
+  if (u) {
+    playLink(u);
+  } else if (f) {
     var video = document.createElement("video");
     video.style.cssText = "width:100vw;height:100vh;background:black";
     video.muted = true;
@@ -39,27 +85,20 @@
     video.controls = true;
     video.playsInline = true;
     video.src = "videos/" + encodeURIComponent(f);
-
     video.addEventListener("loadedmetadata", function () {
       if (t > 0 && t < video.duration) video.currentTime = t;
       var p = video.play();
       if (p && p.catch) p.catch(function () {});
     });
     video.addEventListener("error", function () {
-      document.getElementById("msg").textContent =
-        "Could not play " + f + " (wrong name or unsupported format)";
+      say("Could not play " + f + " (wrong name or unsupported format)");
     });
     document.body.appendChild(video);
   } else if (v.indexOf("p_") === 0) {
     var name = v.substring(2);
     var src = PRESETS[name] || "";
-    if (src) {
-      frame(src);
-    } else {
-      document.getElementById("msg").textContent =
-        "No preset called '" + name + "' (or it is empty). Known: " +
-        Object.keys(PRESETS).join(", ");
-    }
+    if (src) frame(src);
+    else say("No preset called '" + name + "'. Known: " + Object.keys(PRESETS).join(", "));
   } else {
     frame("https://www.youtube.com/embed/" + encodeURIComponent(v) +
           "?autoplay=1&mute=1&rel=0");
@@ -70,9 +109,7 @@
   if (!DEBUG) dbg.style.display = "none";
   setInterval(function () {
     dbg.textContent = VERSION + "   seconds since load: " +
-      Math.floor((Date.now() - start) / 1000) +
-      "\nURL: " + location.href +
-      "\nUA: " + navigator.userAgent;
+      Math.floor((Date.now() - start) / 1000) + "\nURL: " + location.href;
   }, 1000);
 </script>
 </body>
