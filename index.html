@@ -6,14 +6,14 @@
 <script>
   // Set DEBUG to false to hide the green text.
   var DEBUG = true;
-  var VERSION = "page v5";
+  var VERSION = "page v6";
 
   // Each line is: name: "embed address",
-  // In the TV menu you type p_ followed by the name, for example p_rumble or p_odysee.
+  // In the TV menu you type p_ followed by the name, for example p_rumble or p_odysee3.
   // Names can only use letters, numbers, - and _ (keep p_name under 20 characters).
   var PRESETS = {
     rumble: "https://rumble.com/embed/v7h6lq2/?pub=4&autoplay=2",
-    odysee2: "https://odysee.com/%24/embed/%408biteric%3A6%2FXbox-Just-Proved-Why-Gamers-Can%27t-Trust-Digital-Gaming!%3Af?autoplay=true",
+    odysee3: "https://odysee.com/%24/embed/%408biteric%3A6%2FXbox-Just-Proved-Why-Gamers-Can%27t-Trust-Digital-Gaming!%3Af?autoplay=true",
     peertube: ""
   };
 
@@ -57,7 +57,8 @@
       frame(src);
     } else {
       document.getElementById("msg").textContent =
-        "No preset called '" + name + "' (or it is empty) in index.html";
+        "No preset called '" + name + "' (or it is empty). Known: " +
+        Object.keys(PRESETS).join(", ");
     }
   } else {
     frame("https://www.youtube.com/embed/" + encodeURIComponent(v) +
@@ -69,7 +70,9 @@
   if (!DEBUG) dbg.style.display = "none";
   setInterval(function () {
     dbg.textContent = VERSION + "   seconds since load: " +
-      Math.floor((Date.now() - start) / 1000) + "\nUA: " + navigator.userAgent;
+      Math.floor((Date.now() - start) / 1000) +
+      "\nURL: " + location.href +
+      "\nUA: " + navigator.userAgent;
   }, 1000);
 </script>
 </body>
