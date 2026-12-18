@@ -1,13 +1,74 @@
 <!DOCTYPE html>
 <html>
 <body style="margin:0;background:black;overflow:hidden">
-<iframe id="p" style="width:100vw;height:100vh;border:0"
-        allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+<div id="msg" style="position:fixed;left:10px;top:10px;font:20px sans-serif;color:#f66;z-index:9"></div>
+<div id="dbg" style="position:fixed;left:0;bottom:0;right:0;font:12px monospace;color:#0f0;background:rgba(0,0,0,.6);padding:3px;z-index:9;pointer-events:none"></div>
 <script>
-  var v = new URLSearchParams(location.search).get("v") || "";
-  document.getElementById("p").src =
-    "https://www.youtube.com/embed/" + encodeURIComponent(v) +
-    "?autoplay=1&mute=1&rel=0";
+  // Set DEBUG to false to hide the green text.
+  var DEBUG = true;
+  var VERSION = "page v4";
+
+  // Paste the embed link (the src="..." inside each site's Share > Embed code) between the quotes.
+  var PRESETS = {
+    rumble: "",
+    odysee: "",
+    peertube: ""
+  };
+
+  var qs = new URLSearchParams(location.search);
+  var v = qs.get("v") || "";
+  var f = qs.get("f") || "";
+  var t = parseFloat(qs.get("t") || "0") || 0;
+
+  function frame(src) {
+    var fr = document.createElement("iframe");
+    fr.style.cssText = "width:100vw;height:100vh;border:0";
+    fr.allow = "autoplay; encrypted-media; fullscreen";
+    fr.allowFullscreen = true;
+    fr.src = src;
+    document.body.appendChild(fr);
+  }
+
+  if (f) {
+    var video = document.createElement("video");
+    video.style.cssText = "width:100vw;height:100vh;background:black";
+    video.muted = true;
+    video.autoplay = true;
+    video.controls = true;
+    video.playsInline = true;
+    video.src = "videos/" + encodeURIComponent(f);
+
+    video.addEventListener("loadedmetadata", function () {
+      if (t > 0 && t < video.duration) video.currentTime = t;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    });
+    video.addEventListener("error", function () {
+      document.getElementById("msg").textContent =
+        "Could not play " + f + " (wrong name or unsupported format)";
+    });
+    document.body.appendChild(video);
+  } else if (v.indexOf("p_") === 0) {
+    var name = v.substring(2);
+    var src = PRESETS[name] || "";
+    if (src) {
+      frame(src);
+    } else {
+      document.getElementById("msg").textContent =
+        "No preset called '" + name + "' (or it is empty) in index.html";
+    }
+  } else {
+    frame("https://www.youtube.com/embed/" + encodeURIComponent(v) +
+          "?autoplay=1&mute=1&rel=0");
+  }
+
+  var start = Date.now();
+  var dbg = document.getElementById("dbg");
+  if (!DEBUG) dbg.style.display = "none";
+  setInterval(function () {
+    dbg.textContent = VERSION + "   seconds since load: " +
+      Math.floor((Date.now() - start) / 1000) + "\nUA: " + navigator.userAgent;
+  }, 1000);
 </script>
 </body>
 </html>
